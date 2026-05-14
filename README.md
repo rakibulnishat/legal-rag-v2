@@ -2,12 +2,6 @@
 
 An internal workflow that ingests messy legal documents, extracts usable information, performs grounded retrieval, generates draft outputs, and improves over time from operator edits.
 
-**v2 updates based on reviewer feedback:**
-- SQLAlchemy ORM replaces raw SQL
-- Qdrant vector database replaces FAISS + custom TF-IDF
-- Smart legal-aware chunking replaces word-count splitting
-- Edit conflict detection and edge case handling
-
 ---
 
 ## Live Demo
