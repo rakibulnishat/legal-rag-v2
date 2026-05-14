@@ -1,8 +1,12 @@
-# Legal RAG System — Pearson Specter Litt
+# Legal RAG System v2 — Pearson Specter Litt
 
 An internal workflow that ingests messy legal documents, extracts usable information, performs grounded retrieval, generates draft outputs, and improves over time from operator edits.
 
-Built as an AI Engineer take-home assessment submission.
+**v2 updates based on reviewer feedback:**
+- SQLAlchemy ORM replaces raw SQL
+- Qdrant vector database replaces FAISS + custom TF-IDF
+- Smart legal-aware chunking replaces word-count splitting
+- Edit conflict detection and edge case handling
 
 ---
 
@@ -10,8 +14,8 @@ Built as an AI Engineer take-home assessment submission.
 
 Start the server and open:
 ```
-http://localhost:8000        → Full UI (dashboard, upload, draft, patterns)
-http://localhost:8000/docs  → Swagger API explorer
+http://localhost:8000        → Full Web UI
+http://localhost:8000/docs  → Swagger API Explorer
 ```
 
 ---
@@ -20,8 +24,8 @@ http://localhost:8000/docs  → Swagger API explorer
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/rakibulnishat/legal-rag-system-psl.git
-cd legal-rag-system-psl
+git clone https://github.com/rakibulnishat/legal-rag-v2.git
+cd legal-rag-v2
 
 # 2. Create and activate virtual environment
 python -m venv venv
@@ -37,13 +41,12 @@ pip install -r requirements.txt
 
 # 4. Install Tesseract OCR (for scanned PDF support)
 # Windows: https://github.com/UB-Mannheim/tesseract/wiki
-# Ubuntu: sudo apt install tesseract-ocr
+# Ubuntu:  sudo apt install tesseract-ocr
 
 # 5. Configure environment
-copy .env.example .env       # Windows
-cp .env.example .env         # Mac/Linux
-
-# Edit .env and add your API key (Groq, OpenAI, or any OpenAI-compatible API)
+copy .env.example .env    # Windows
+cp .env.example .env      # Mac/Linux
+# Edit .env and add your API key
 
 # 6. Run tests (no API key needed for layers 1, 2, 4)
 python tests/test_pipeline.py
@@ -56,26 +59,24 @@ python main.py
 
 ## Environment Configuration
 
-Copy `.env.example` to `.env` and fill in your values:
+Copy `.env.example` to `.env`:
 
 ```env
-# API Configuration (OpenAI-compatible — works with Groq, OpenAI, xAI, Gemini)
+# API — works with Groq, OpenAI, xAI, Gemini (any OpenAI-compatible)
 GROK_API_KEY=your_api_key_here
 GROK_BASE_URL=https://api.groq.com/openai/v1
 GROK_MODEL=llama-3.3-70b-versatile
 
-# Free API options:
-# Groq (recommended): https://console.groq.com — model: llama-3.3-70b-versatile
-# OpenRouter: https://openrouter.ai — model: meta-llama/llama-3.3-70b-instruct:free
+# Free option: Groq — https://console.groq.com
 
-# Storage paths (defaults work out of the box)
+# Storage
 DATA_DIR=./data
 DOCS_DIR=./data/docs
 EXTRACTED_DIR=./data/extracted
 FAISS_INDEX_DIR=./data/faiss_index
 EDIT_DB_PATH=./data/edits.db
 
-# Retrieval settings
+# Retrieval
 EMBEDDING_MODEL=all-MiniLM-L6-v2
 TOP_K_CHUNKS=5
 CHUNK_SIZE=512
@@ -88,38 +89,142 @@ CHUNK_OVERLAP=50
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  Layer 1 — Document Processing (25 pts)             │
-│  pdfplumber (digital PDF) + pytesseract (scanned)   │
-│  Image pre-processing → clean text + metadata JSON  │
-│  Sliding window chunker (512 words, 50 overlap)     │
+│  Layer 1 — Document Processing                      │
+│  pdfplumber (digital) + pytesseract (scanned)       │
+│  Smart legal chunker — splits by Article/Section    │
+│  then paragraph, word-count only as last resort     │
 └────────────────────┬────────────────────────────────┘
                      │
 ┌────────────────────▼────────────────────────────────┐
-│  Layer 2 — Retrieval / RAG (25 pts)                 │
-│  sentence-transformers → FAISS IndexFlatIP          │
-│  Offline fallback: TF-IDF + SVD (scikit-learn)      │
-│  Top-K ranked chunks + source references            │
+│  Layer 2 — Retrieval (Qdrant)                       │
+│  sentence-transformers → Qdrant vector store        │
+│  Persistent local storage, ready for Docker/cloud   │
+│  Top-K ranked chunks with source references         │
 └────────────────────┬────────────────────────────────┘
                      │
 ┌────────────────────▼────────────────────────────────┐
-│  Layer 3 — Draft Generation (10 pts)                │
+│  Layer 3 — Draft Generation                         │
 │  OpenAI-compatible API (Groq/llama-3.3-70b)         │
 │  Grounded prompt + retrieved evidence               │
 │  Structured draft with [doc::chunk] citations       │
 └────────────────────┬────────────────────────────────┘
                      │
 ┌────────────────────▼────────────────────────────────┐
-│  Layer 4 — Improvement from Operator Edits (25 pts) │
-│  Diff computation → LLM pattern extraction          │
-│  SQLite edit store → few-shot injection             │
-│  Future drafts automatically apply learned patterns │
+│  Layer 4 — Improvement from Operator Edits          │
+│  SQLAlchemy ORM — typed models, no raw SQL          │
+│  Diff → LLM pattern extraction → SQLite             │
+│  Conflict detection + edge case handling            │
+│  Few-shot injection into future prompts             │
 └─────────────────────────────────────────────────────┘
                      │
 ┌────────────────────▼────────────────────────────────┐
-│  FastAPI Backend + Web UI                           │
+│  FastAPI Backend + Custom Web UI                    │
 │  9 REST endpoints + full browser interface          │
-│  Swagger UI at /docs                                │
+│  Dashboard, Upload, Draft, Edit, Patterns           │
 └─────────────────────────────────────────────────────┘
+```
+
+---
+
+## What's New in v2
+
+### 1. SQLAlchemy ORM (edit_store.py)
+
+**Before (v1):**
+```python
+conn.execute("INSERT INTO drafts (draft_id, draft_type ...) VALUES (?, ?, ...)", (...))
+```
+
+**After (v2):**
+```python
+class Draft(Base):
+    __tablename__ = "drafts"
+    draft_id   = Column(String, primary_key=True)
+    draft_type = Column(String, nullable=False)
+    query      = Column(Text, nullable=False)
+    ...
+
+draft = Draft(draft_id=draft_id, draft_type=..., query=...)
+session.add(draft)
+session.commit()
+```
+
+Benefits: typed models, relationships, no SQL injection risk, easy to migrate to PostgreSQL.
+
+---
+
+### 2. Qdrant replaces FAISS + TF-IDF (retriever.py)
+
+**Before (v1):**
+- FAISS IndexFlatIP with manual pickle serialisation
+- Custom TF-IDF + SVD fallback with separate vectorizer management
+- Complex dual-backend maintenance
+
+**After (v2):**
+- Qdrant with persistent local storage
+- Single clean API for all vector operations
+- Built-in hybrid search capability
+- Ready to move to Docker with one config change:
+
+```python
+# Dev (current) — local persistent storage
+client = QdrantClient(path="./data/faiss_index/qdrant_storage")
+
+# Production — Docker
+client = QdrantClient(host="localhost", port=6333)
+
+# Cloud
+client = QdrantClient(url="https://your-cluster.qdrant.io", api_key="...")
+```
+
+---
+
+### 3. Smart Legal Chunking (legal_chunker.py)
+
+**Before (v1):** Word-count sliding window only — could cut mid-clause
+
+**After (v2):** Three-tier priority system:
+
+```
+Priority 1: Split by legal section headers
+  → ARTICLE I, ## Section Title, 1. NUMBERED CLAUSE
+  → WHEREAS, NOW THEREFORE, IN WITNESS WHEREOF
+
+Priority 2: Split by paragraphs within sections
+  → Double newline boundaries
+  → Numbered list items as separate chunks
+
+Priority 3: Word-count fallback
+  → Only used when a single paragraph exceeds chunk_size
+  → Never used when paragraph structure exists
+```
+
+Result: clauses stay together, context is preserved, citations are more precise.
+
+---
+
+### 4. Edit Conflict Detection & Edge Cases (edit_store.py)
+
+**Four edge cases now handled:**
+
+| Case | Detection | Response |
+|------|-----------|----------|
+| No changes | `original == edited` | Skip with reason |
+| Trivial edit | Whitespace/punctuation only | Skip with reason |
+| Duplicate edit | Same draft edited twice | Warn + proceed |
+| Conflicting patterns | Contradicts existing rule | Flag conflict |
+
+**Conflict detection example:**
+```json
+{
+  "conflicts": [
+    {
+      "new_pattern": "Always include case number in header",
+      "conflicting_with": "Never add case number to summary headers",
+      "resolution": "New pattern takes precedence — review manually"
+    }
+  ]
+}
 ```
 
 ---
@@ -133,43 +238,11 @@ CHUNK_OVERLAP=50
 | GET | `/documents` | List all processed documents |
 | GET | `/documents/{doc_id}` | Full extraction result |
 | GET | `/retrieve?query=...` | Inspect retrieved evidence chunks |
-| GET | `/index/stats` | FAISS index statistics |
+| GET | `/index/stats` | Qdrant index statistics |
 | POST | `/draft` | Generate a grounded draft |
 | GET | `/draft/{draft_id}` | Retrieve a past draft |
 | POST | `/edit` | Submit operator edit → learn patterns |
 | GET | `/patterns` | List all learned edit patterns |
-
-### Example: Upload a document
-```bash
-curl -X POST http://localhost:8000/upload \
-  -F "file=@samples/hartwell_v_nexgen.txt"
-```
-
-### Example: Generate a draft
-```bash
-curl -X POST http://localhost:8000/draft \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "Summarise the breach of contract allegations and damages claimed",
-    "draft_type": "fact_summary",
-    "use_edit_patterns": true
-  }'
-```
-
-### Example: Submit operator edit
-```bash
-curl -X POST http://localhost:8000/edit \
-  -H "Content-Type: application/json" \
-  -d '{
-    "draft_id": "<draft_id from /draft response>",
-    "edited_text": "## CASE FACT SUMMARY\n**Parties (Plaintiff / Defendant):** ..."
-  }'
-```
-
-### Example: Check learned patterns
-```bash
-curl http://localhost:8000/patterns
-```
 
 ---
 
@@ -188,65 +261,56 @@ curl http://localhost:8000/patterns
 
 | Format | Extraction Method |
 |--------|------------------|
-| Digital PDF | pdfplumber direct text extraction |
-| Scanned PDF | pytesseract OCR at 300 DPI with contrast enhancement |
-| Image (PNG/JPG/TIFF/BMP) | pytesseract OCR with image pre-processing |
+| Digital PDF | pdfplumber direct extraction |
+| Scanned PDF | pytesseract OCR at 300 DPI + contrast enhancement |
+| Image (PNG/JPG/TIFF) | pytesseract OCR with pre-processing |
 | Plain text / Markdown | Direct read with unicode normalisation |
-
-Mixed documents (some digital pages, some scanned) are handled automatically on a per-page basis.
 
 ---
 
 ## Project Structure
 
 ```
-legal-rag-system-psl/
+legal-rag-v2/
 ├── main.py                         # FastAPI entry point + UI serving
 ├── requirements.txt
-├── .env.example                    # Environment template
+├── .env.example
 ├── app/
-│   ├── config.py                   # Environment config loader
+│   ├── config.py                   # Environment config
 │   ├── api/
 │   │   └── routes.py               # All 9 FastAPI endpoints
 │   └── core/
-│       ├── document_processor.py   # Layer 1: OCR, extraction, chunking
-│       ├── retriever.py            # Layer 2: FAISS, embeddings, retrieval
-│       ├── draft_generator.py      # Layer 3: grounded draft generation
-│       └── edit_store.py           # Layer 4: diff, patterns, SQLite
+│       ├── document_processor.py   # Layer 1: OCR, extraction
+│       ├── legal_chunker.py        # Layer 1: Smart legal chunking (NEW)
+│       ├── retriever.py            # Layer 2: Qdrant vector search (UPDATED)
+│       ├── draft_generator.py      # Layer 3: Grounded draft generation
+│       └── edit_store.py           # Layer 4: SQLAlchemy ORM + conflict detection (UPDATED)
 ├── static/
 │   └── index.html                  # Full web UI
 ├── data/
 │   ├── docs/                       # Uploaded source documents
 │   ├── extracted/                  # JSON extraction results
-│   ├── faiss_index/                # FAISS vector index + chunk metadata
-│   └── edits.db                    # SQLite: drafts, edits, patterns
+│   ├── faiss_index/
+│   │   └── qdrant_storage/         # Qdrant persistent index (NEW)
+│   └── edits.db                    # SQLite via SQLAlchemy
 ├── samples/
 │   ├── hartwell_v_nexgen.txt       # Sample: contract dispute
 │   └── meridian_voss_notice.txt    # Sample: employment notice
 └── tests/
-    └── test_pipeline.py            # 22 automated tests (layers 1, 2, 4)
+    └── test_pipeline.py            # Automated tests
 ```
 
 ---
 
-## Sample Inputs and Outputs
+## Sample Output
 
-### Sample Input 1 — Contract Dispute
-`samples/hartwell_v_nexgen.txt` — Hartwell Industries LLC v. NexGen Logistics Partners Inc.
-- Case No. 2024-CV-00892
-- Breach of Master Services Agreement
-- $624,500 damages claimed
+### Input: `hartwell_v_nexgen.txt`
+Query: *"Summarise the breach of contract allegations and damages claimed"*
+Draft Type: Case Fact Summary
 
-### Sample Input 2 — Employment Notice
-`samples/meridian_voss_notice.txt` — Meridian BioSolutions Inc. v. Dr. Elaine Voss
-- Formal notice of termination
-- Non-compete and confidentiality enforcement
-- Cease and desist demand
-
-### Sample Output — Case Fact Summary
 ```
 ## Case Fact Summary
-**Parties (Plaintiff / Defendant):** Hartwell Industries LLC (Plaintiff) v.
+**Parties:** Hartwell Industries LLC (Plaintiff) v.
 NexGen Logistics Partners Inc. (Defendant)
 
 **Key Dates:** June 1, 2023 (MSA executed); January 22, 2024
@@ -256,15 +320,12 @@ NexGen Logistics Partners Inc. (Defendant)
 1. NexGen failed to deliver 47 of 83 scheduled shipments within the
    48-hour window, resulting in $312,000 in customer penalties
    [hartwell_v_nexgen::chunk0]
-2. A January 2024 warehouse audit revealed a discrepancy of 1,840 units
-   of Hartwell's SKU-7741 product line, valued at $184,000
-   [hartwell_v_nexgen::chunk0]
-3. NexGen failed to report the inventory discrepancy as required by
-   Clause 8.2 of the Agreement [hartwell_v_nexgen::chunk0]
+2. A January 2024 warehouse audit revealed a discrepancy of 1,840
+   units of SKU-7741 valued at $184,000 [hartwell_v_nexgen::chunk1]
+3. NexGen breached Clause 8.2 by failing to report the inventory
+   discrepancy [hartwell_v_nexgen::chunk2]
 
-**Outstanding Issues:** Force majeure defence (port strike, extreme
-weather) not yet evaluated. Inventory discrepancy attribution unclear.
-
+**Outstanding Issues:** Force majeure defence not yet evaluated.
 **Case Number:** 2024-CV-00892
 **Total Damages Claimed:** $624,500
 ```
@@ -273,91 +334,60 @@ weather) not yet evaluated. Inventory discrepancy attribution unclear.
 
 ## Assumptions and Tradeoffs
 
-### API provider
-The system uses any OpenAI-compatible API. Built and tested with **Groq (llama-3.3-70b-versatile)** which is free. Can switch to OpenAI, xAI Grok, or Gemini by changing three `.env` values — no code changes needed.
+### Qdrant storage
+Using local persistent storage (path-based) for development. Switch to Docker with `QdrantClient(host="localhost", port=6333)` for production. No code changes needed — only the client initialisation line.
+
+### Smart chunking
+Section-aware chunking dramatically improves retrieval precision for legal documents because clauses and articles stay intact. The word-count fallback exists only for edge cases like continuous unformatted text.
+
+### SQLAlchemy + SQLite
+SQLAlchemy ORM is database-agnostic — switching to PostgreSQL for multi-user production requires changing one connection string. All queries, relationships, and models stay identical.
+
+### Conflict detection
+Heuristic-based (keyword overlap + positive/negative signal words). Works well for clear contradictions. For production, embedding-based similarity would catch subtler conflicts.
 
 ### Embedding model
-**Default:** `all-MiniLM-L6-v2` via sentence-transformers (~80MB, downloads on first run).
-**Offline fallback:** TF-IDF + SVD (LSA) via scikit-learn — zero network dependency, works well for keyword-heavy legal text. System detects automatically which is available.
-
-### Chunking strategy
-Word-based sliding window (512 words, 50-word overlap). Legal documents have long dense paragraphs so word-count chunking is more stable than token-count without a tokenizer. For production: token-based chunking aligned to the LLM context window.
-
-### FAISS index
-`IndexFlatIP` (exact inner product after L2 normalisation = cosine similarity). Exact search is correct at legal document scale. For very large corpora: swap to `IndexIVFFlat` or `IndexHNSWFlat`.
-
-### Edit pattern extraction
-The LLM identifies reusable patterns from operator diffs. Pattern retrieval uses keyword overlap scoring for speed. For production: embed patterns and use semantic similarity retrieval.
-
-### Grounding enforcement
-System prompts explicitly require citations on every claim and mandate flagging of missing information. Zero hallucination cannot be guaranteed — human review remains essential. Citations make every claim verifiable against source material.
-
-### Storage
-SQLite for single-instance deployment. For multi-user production: PostgreSQL.
+`all-MiniLM-L6-v2` via sentence-transformers. Downloads ~80MB on first run. Offline fallback via TF-IDF + SVD (scikit-learn) with no network dependency.
 
 ---
 
 ## Evaluation
 
 ### Layer 1 — Document Processing
-- Automated: `python tests/test_pipeline.py` — 22 tests covering extraction, metadata, chunking
-- Manual: inspect `data/extracted/*.json` — compare `clean_text` against source
-
-### Layer 2 — Retrieval
-- Automated: top-result doc_id assertions in test suite
-- Manual: `GET /retrieve?query=your+query` — verify chunk relevance and scores
-
-### Layer 3 — Draft Quality
-- Manual: verify every `[doc_id::chunkN]` citation is traceable to source text
-- Check: does the draft flag missing information rather than hallucinate?
-
-### Layer 4 — Improvement Loop
-1. Generate a draft → note `draft_id`
-2. Edit the draft via UI → click "Submit Edit — Teach the System"
-3. Generate another draft with same query
-4. Verify `patterns_applied > 0` in response
-5. Check `GET /patterns` to inspect what was learned
-
----
-
-## Running Tests
-
 ```bash
-# Activate venv first
-venv\Scripts\activate   # Windows
-source venv/bin/activate  # Mac/Linux
-
-# Run all tests
 python tests/test_pipeline.py
 ```
+Verifies extraction, metadata, smart chunking, section detection.
 
-Expected output:
+### Layer 2 — Retrieval
+```bash
+curl "http://localhost:8000/retrieve?query=breach+of+contract&top_k=5"
 ```
-  ✓  Sample documents exist
-  ✓  Doc1 processed successfully
-  ✓  Doc1 has clean_text
-  ✓  FAISS index built
-  ✓  Retrieval returns results
-  ✓  Top result from correct doc
-  ✓  Diff computed
-  ...
-  ALL TESTS PASSED
-```
+Inspect returned chunks, scores, and source references.
 
-Layer 3 (LLM API) is tested via the `/draft` endpoint — requires API key.
+### Layer 3 — Draft Quality
+- Every `[doc_id::chunkN]` citation should be traceable to source text
+- Draft should flag missing info rather than hallucinate
+
+### Layer 4 — Improvement Loop
+1. Generate draft → get `draft_id`
+2. Edit via UI → Submit Edit
+3. Check `GET /patterns` — new patterns should appear
+4. Generate same query again — `patterns_applied > 0`
+5. Check response for `conflicts` array if contradictory edits exist
 
 ---
 
 ## Tech Stack
 
-| Component | Technology |
-|-----------|-----------|
-| Backend | FastAPI + Uvicorn |
-| PDF extraction | pdfplumber |
-| OCR | pytesseract + Tesseract 5.x |
-| Image processing | Pillow |
-| Embeddings | sentence-transformers / TF-IDF + SVD |
-| Vector store | FAISS (faiss-cpu) |
-| LLM | Any OpenAI-compatible API (Groq/llama-3.3-70b) |
-| Edit store | SQLite |
-| Frontend | Vanilla HTML/CSS/JS |
+| Component | v1 | v2 |
+|-----------|----|----|
+| Vector store | FAISS + custom TF-IDF | **Qdrant** |
+| ORM | Raw SQL | **SQLAlchemy** |
+| Chunking | Word-count only | **Legal-aware (section/paragraph)** |
+| Edit handling | Basic | **Conflict detection + edge cases** |
+| PDF extraction | pdfplumber | pdfplumber (unchanged) |
+| OCR | pytesseract | pytesseract (unchanged) |
+| LLM API | OpenAI-compatible | OpenAI-compatible (unchanged) |
+| Backend | FastAPI | FastAPI (unchanged) |
+| Frontend | Custom HTML/CSS/JS | Custom HTML/CSS/JS (unchanged) |
