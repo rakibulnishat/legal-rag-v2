@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pearson Specter Litt — Legal RAG System</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink: #0f0e0c;
+    --paper: #f5f2ed;
+    --cream: #ede9e1;
+    --gold: #c9a84c;
+    --gold-light: #e8d5a3;
+    --red: #8b1a1a;
+    --muted: #7a7060;
+    --border: #d4cfc5;
+    --white: #fdfcfa;
+    --success: #2d6a4f;
+    --mono: 'DM Mono', monospace;
+    --serif: 'Playfair Display', Georgia, serif;
+    --sans: 'DM Sans', sans-serif;
+  }
+
+  body {
+    font-family: var(--sans);
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  /* ── HEADER ── */
+  header {
+    background: var(--ink);
+    color: var(--paper);
+    padding: 0 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+    border-bottom: 2px solid var(--gold);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: var(--serif);
+    font-size: 18px;
+    letter-spacing: 0.02em;
+    color: var(--gold);
+  }
+
+  .logo span { color: var(--paper); font-weight: 400; }
+
+  .header-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  /* ── LAYOUT ── */
+  .layout {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    min-height: calc(100vh - 64px);
+  }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    background: var(--ink);
+    padding: 32px 0;
+    border-right: 1px solid #2a2820;
+  }
+
+  .sidebar-section {
+    padding: 0 24px;
+    margin-bottom: 32px;
+  }
+
+  .sidebar-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #2a2820;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    color: #b0a890;
+    font-size: 14px;
+    margin-bottom: 2px;
+    transition: all 0.15s;
+    border: 1px solid transparent;
+  }
+
+  .nav-item:hover { background: #1a1915; color: var(--paper); }
+
+  .nav-item.active {
+    background: #1a1915;
+    color: var(--gold);
+    border-color: #2a2820;
+  }
+
+  .nav-icon {
+    width: 18px;
+    height: 18px;
+    opacity: 0.7;
+    flex-shrink: 0;
+  }
+
+  .nav-item.active .nav-icon { opacity: 1; }
+
+  .doc-list { margin-top: 8px; }
+
+  .doc-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #6a6050;
+    cursor: pointer;
+    transition: color 0.15s;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .doc-item:hover { color: var(--gold-light); }
+
+  .doc-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--success);
+    flex-shrink: 0;
+  }
+
+  /* ── MAIN ── */
+  main {
+    background: var(--white);
+    overflow-y: auto;
+  }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ── PAGE HEADER ── */
+  .page-header {
+    padding: 32px 40px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--white);
+  }
+
+  .page-title {
+    font-family: var(--serif);
+    font-size: 26px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+
+  .page-subtitle {
+    font-size: 13px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  /* ── CONTENT ── */
+  .content { padding: 32px 40px; }
+
+  /* ── UPLOAD ZONE ── */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 48px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--paper);
+    margin-bottom: 24px;
+  }
+
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--gold); background: #faf7f0; }
+
+  .upload-icon { font-size: 40px; margin-bottom: 16px; }
+
+  .upload-zone h3 {
+    font-family: var(--serif);
+    font-size: 18px;
+    margin-bottom: 8px;
+    color: var(--ink);
+  }
+
+  .upload-zone p { font-size: 13px; color: var(--muted); }
+
+  .upload-zone input { display: none; }
+
+  /* ── BUTTONS ── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border-radius: 6px;
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    border: none;
+    transition: all 0.15s;
+  }
+
+  .btn-primary {
+    background: var(--ink);
+    color: var(--gold);
+    border: 1px solid var(--ink);
+  }
+
+  .btn-primary:hover { background: #2a2820; }
+
+  .btn-primary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--border);
+  }
+
+  .btn-ghost:hover { border-color: var(--ink); }
+
+  /* ── FORM ── */
+  .form-group { margin-bottom: 20px; }
+
+  label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  textarea, select, input[type="text"] {
+    width: 100%;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: var(--sans);
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--white);
+    transition: border-color 0.15s;
+    resize: vertical;
+  }
+
+  textarea:focus, select:focus, input:focus {
+    outline: none;
+    border-color: var(--gold);
+  }
+
+  select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%237a7060' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    cursor: pointer;
+  }
+
+  /* ── DRAFT OUTPUT ── */
+  .draft-container {
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-top: 24px;
+  }
+
+  .draft-header {
+    background: var(--ink);
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .draft-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--gold);
+  }
+
+  .draft-body {
+    padding: 28px;
+    font-size: 14px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    font-family: var(--sans);
+    min-height: 120px;
+    color: var(--ink);
+  }
+
+  .draft-edit-area {
+    width: 100%;
+    padding: 28px;
+    font-size: 14px;
+    line-height: 1.8;
+    font-family: var(--sans);
+    border: none;
+    background: var(--paper);
+    color: var(--ink);
+    resize: vertical;
+    min-height: 300px;
+    display: none;
+  }
+
+  .draft-edit-area:focus { outline: none; }
+
+  .draft-footer {
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    background: var(--cream);
+  }
+
+  /* ── CITATIONS ── */
+  .citations-panel {
+    margin-top: 20px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .citations-header {
+    padding: 12px 16px;
+    background: var(--cream);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .citation-item {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+
+  .citation-item:last-child { border-bottom: none; }
+
+  .citation-ref {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--gold);
+    background: #1a1915;
+    padding: 2px 8px;
+    border-radius: 4px;
+    display: inline-block;
+    margin-bottom: 6px;
+  }
+
+  .citation-text { color: var(--muted); font-size: 12px; line-height: 1.6; }
+
+  /* ── CARDS ── */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-bottom: 24px; }
+
+  .card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    transition: border-color 0.15s;
+  }
+
+  .card:hover { border-color: var(--gold); }
+
+  .card-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .card-value {
+    font-family: var(--serif);
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  /* ── TOAST ── */
+  .toast-container {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .toast {
+    padding: 12px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-family: var(--mono);
+    animation: slideIn 0.2s ease;
+    max-width: 320px;
+  }
+
+  .toast.success { background: var(--ink); color: var(--gold); border-left: 3px solid var(--gold); }
+  .toast.error { background: #2d0a0a; color: #ff8080; border-left: 3px solid var(--red); }
+  .toast.info { background: var(--ink); color: var(--paper); border-left: 3px solid var(--muted); }
+
+  @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+
+  /* ── SPINNER ── */
+  .spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--gold-light);
+    border-top-color: var(--gold);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── STATUS BADGE ── */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .badge-success { background: #e8f5ee; color: var(--success); }
+  .badge-gold { background: #faf3e0; color: #8a6a10; }
+
+  /* ── DIVIDER ── */
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 28px 0;
+  }
+
+  /* ── PATTERNS ── */
+  .pattern-item {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+
+  .pattern-desc {
+    font-size: 14px;
+    margin-bottom: 10px;
+    color: var(--ink);
+  }
+
+  .pattern-snippets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .snippet-box {
+    background: var(--paper);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .snippet-box strong {
+    display: block;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 6px;
+    color: var(--muted);
+  }
+
+  .snippet-box.after strong { color: var(--success); }
+
+  /* ── EMPTY STATE ── */
+  .empty {
+    text-align: center;
+    padding: 60px 40px;
+    color: var(--muted);
+  }
+
+  .empty-icon { font-size: 36px; margin-bottom: 16px; opacity: 0.5; }
+  .empty h3 { font-family: var(--serif); font-size: 18px; margin-bottom: 8px; color: var(--ink); }
+  .empty p { font-size: 13px; }
+
+  /* ── DOC TABLE ── */
+  .doc-table { width: 100%; border-collapse: collapse; }
+  .doc-table th {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .doc-table td {
+    padding: 12px 14px;
+    font-size: 13px;
+    border-bottom: 1px solid var(--cream);
+    vertical-align: middle;
+  }
+
+  .doc-table tr:hover td { background: var(--paper); }
+
+  .file-name {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Pearson Specter Litt <span>/ Legal Intelligence</span></div>
+  <div class="header-badge">RAG System v1.0</div>
+</header>
+
+<div class="layout">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Navigation</div>
+      <div class="nav-item active" onclick="showPanel('dashboard')">
+        <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" stroke-width="1.5"/><rect x="14" y="3" width="7" height="7" rx="1" stroke-width="1.5"/><rect x="3" y="14" width="7" height="7" rx="1" stroke-width="1.5"/><rect x="14" y="14" width="7" height="7" rx="1" stroke-width="1.5"/></svg>
+        Dashboard
+      </div>
+      <div class="nav-item" onclick="showPanel('upload')">
+        <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Upload Document
+      </div>
+      <div class="nav-item" onclick="showPanel('draft')">
+        <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke-width="1.5"/><polyline points="14 2 14 8 20 8" stroke-width="1.5" stroke-linecap="round"/><line x1="16" y1="13" x2="8" y2="13" stroke-width="1.5" stroke-linecap="round"/><line x1="16" y1="17" x2="8" y2="17" stroke-width="1.5" stroke-linecap="round"/></svg>
+        Generate Draft
+      </div>
+      <div class="nav-item" onclick="showPanel('documents')">
+        <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Documents
+      </div>
+      <div class="nav-item" onclick="showPanel('patterns')">
+        <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" stroke-width="1.5"/><path d="M19.07 4.93a10 10 0 010 14.14M4.93 4.93a10 10 0 000 14.14" stroke-width="1.5" stroke-linecap="round"/></svg>
+        Learned Patterns
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Indexed Documents</div>
+      <div class="doc-list" id="sidebar-docs">
+        <div class="doc-item" style="color:#3a3428;font-style:italic">No documents yet</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main>
+
+    <!-- DASHBOARD -->
+    <div class="panel active" id="panel-dashboard">
+      <div class="page-header">
+        <div class="page-title">Dashboard</div>
+        <div class="page-subtitle">System overview and quick actions</div>
+      </div>
+      <div class="content">
+        <div class="cards">
+          <div class="card">
+            <div class="card-label">Documents Indexed</div>
+            <div class="card-value" id="stat-docs">—</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Total Chunks</div>
+            <div class="card-value" id="stat-chunks">—</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Learned Patterns</div>
+            <div class="card-value" id="stat-patterns">—</div>
+          </div>
+          <div class="card">
+            <div class="card-label">System Status</div>
+            <div class="card-value" style="font-size:16px;margin-top:6px" id="stat-status"><span class="badge badge-success">● Online</span></div>
+          </div>
+        </div>
+
+        <hr class="divider">
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+          <div class="card" style="cursor:pointer" onclick="showPanel('upload')">
+            <div style="font-size:28px;margin-bottom:12px">📄</div>
+            <div style="font-family:var(--serif);font-size:16px;margin-bottom:6px">Upload a Document</div>
+            <div style="font-size:13px;color:var(--muted)">Ingest PDFs, scans, or text files into the system</div>
+          </div>
+          <div class="card" style="cursor:pointer" onclick="showPanel('draft')">
+            <div style="font-size:28px;margin-bottom:12px">✍️</div>
+            <div style="font-family:var(--serif);font-size:16px;margin-bottom:6px">Generate a Draft</div>
+            <div style="font-size:13px;color:var(--muted)">Create a grounded legal draft from indexed documents</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- UPLOAD -->
+    <div class="panel" id="panel-upload">
+      <div class="page-header">
+        <div class="page-title">Upload Document</div>
+        <div class="page-subtitle">Accepts PDF, PNG, JPG, TXT, MD — messy inputs handled automatically</div>
+      </div>
+      <div class="content">
+        <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()"
+             ondragover="event.preventDefault();this.classList.add('drag')"
+             ondragleave="this.classList.remove('drag')"
+             ondrop="handleDrop(event)">
+          <input type="file" id="file-input" accept=".pdf,.png,.jpg,.jpeg,.tiff,.txt,.md" onchange="handleFileSelect(event)">
+          <div class="upload-icon">📂</div>
+          <h3>Drop your document here</h3>
+          <p>or click to browse — PDF, image, or text file</p>
+        </div>
+
+        <div id="upload-preview" style="display:none">
+          <div style="display:flex;align-items:center;gap:12px;padding:16px;background:var(--paper);border:1px solid var(--border);border-radius:8px;margin-bottom:16px">
+            <div style="font-size:24px">📄</div>
+            <div style="flex:1">
+              <div style="font-family:var(--mono);font-size:13px" id="preview-name"></div>
+              <div style="font-size:12px;color:var(--muted)" id="preview-size"></div>
+            </div>
+            <button class="btn btn-ghost" onclick="clearFile()" style="font-size:12px;padding:6px 12px">Remove</button>
+          </div>
+          <button class="btn btn-primary" id="upload-btn" onclick="uploadFile()">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Process & Index Document
+          </button>
+        </div>
+
+        <div id="upload-result" style="display:none;margin-top:24px">
+          <div style="background:var(--paper);border:1px solid var(--border);border-radius:10px;padding:24px">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+              <span style="font-size:20px">✅</span>
+              <span style="font-family:var(--serif);font-size:16px">Document processed successfully</span>
+            </div>
+            <div id="upload-meta" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GENERATE DRAFT -->
+    <div class="panel" id="panel-draft">
+      <div class="page-header">
+        <div class="page-title">Generate Draft</div>
+        <div class="page-subtitle">Grounded output from indexed documents — every claim is cited</div>
+      </div>
+      <div class="content">
+        <div class="form-group">
+          <label>Drafting Task</label>
+          <textarea id="draft-query" rows="3" placeholder="e.g. Summarise the breach of contract allegations and damages claimed"></textarea>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+          <div class="form-group">
+            <label>Draft Type</label>
+            <select id="draft-type">
+              <option value="fact_summary">Case Fact Summary</option>
+              <option value="internal_memo">Internal Memo</option>
+              <option value="notice_summary">Notice Summary</option>
+              <option value="checklist">Document Checklist</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Apply Learned Patterns</label>
+            <select id="use-patterns">
+              <option value="true">Yes — use edit history</option>
+              <option value="false">No — fresh draft</option>
+            </select>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" id="draft-btn" onclick="generateDraft()">
+          <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Generate Draft
+        </button>
+
+        <!-- Draft Output -->
+        <div class="draft-container" id="draft-output" style="display:none">
+          <div class="draft-header">
+            <div class="draft-header-left">
+              <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke-width="2"/><polyline points="14 2 14 8 20 8" stroke-width="2"/></svg>
+              <span id="draft-type-label">Case Fact Summary</span>
+              <span style="color:var(--muted)">·</span>
+              <span id="draft-chunks-label" style="color:var(--muted)"></span>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-ghost" id="edit-toggle-btn" onclick="toggleEdit()" style="font-size:12px;padding:6px 12px;color:var(--gold-light);border-color:#3a3428">
+                ✏️ Edit Draft
+              </button>
+              <button class="btn btn-ghost" onclick="copyDraft()" style="font-size:12px;padding:6px 12px;color:var(--gold-light);border-color:#3a3428">
+                📋 Copy
+              </button>
+            </div>
+          </div>
+          <div class="draft-body" id="draft-text"></div>
+          <textarea class="draft-edit-area" id="draft-edit-area"></textarea>
+          <div class="draft-footer">
+            <button class="btn btn-primary" id="submit-edit-btn" onclick="submitEdit()" style="display:none;font-size:13px;padding:8px 16px">
+              💾 Submit Edit — Teach the System
+            </button>
+            <span style="font-size:12px;color:var(--muted)" id="draft-id-display"></span>
+          </div>
+        </div>
+
+        <!-- Citations -->
+        <div id="citations-output" style="display:none;margin-top:16px">
+          <div class="citations-panel">
+            <div class="citations-header">Source Citations</div>
+            <div id="citations-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DOCUMENTS -->
+    <div class="panel" id="panel-documents">
+      <div class="page-header">
+        <div class="page-title">Documents</div>
+        <div class="page-subtitle">All processed and indexed documents</div>
+      </div>
+      <div class="content">
+        <div style="margin-bottom:16px">
+          <button class="btn btn-ghost" onclick="loadDocuments()" style="font-size:13px">↻ Refresh</button>
+        </div>
+        <div id="docs-table-container">
+          <div class="empty">
+            <div class="empty-icon">📁</div>
+            <h3>No documents yet</h3>
+            <p>Upload a document to get started</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PATTERNS -->
+    <div class="panel" id="panel-patterns">
+      <div class="page-header">
+        <div class="page-title">Learned Patterns</div>
+        <div class="page-subtitle">Edit patterns extracted from operator feedback — applied to future drafts</div>
+      </div>
+      <div class="content">
+        <div style="margin-bottom:16px">
+          <button class="btn btn-ghost" onclick="loadPatterns()" style="font-size:13px">↻ Refresh</button>
+        </div>
+        <div id="patterns-container">
+          <div class="empty">
+            <div class="empty-icon">🧠</div>
+            <h3>No patterns learned yet</h3>
+            <p>Submit an edited draft to teach the system</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- TOASTS -->
+<div class="toast-container" id="toasts"></div>
+
+<script>
+const API = 'http://localhost:8000';
+let currentDraftId = null;
+let currentFile = null;
+let isEditing = false;
+
+// ── NAVIGATION ──
+function showPanel(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n => {
+    if (n.getAttribute('onclick')?.includes(name)) n.classList.add('active');
+  });
+  if (name === 'documents') loadDocuments();
+  if (name === 'patterns') loadPatterns();
+  if (name === 'dashboard') loadStats();
+}
+
+// ── TOAST ──
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+// ── STATS ──
+async function loadStats() {
+  try {
+    const [indexRes, patternsRes] = await Promise.all([
+      fetch(`${API}/index/stats`),
+      fetch(`${API}/patterns`)
+    ]);
+    const index = await indexRes.json();
+    const patterns = await patternsRes.json();
+    document.getElementById('stat-docs').textContent = index.total_docs ?? 0;
+    document.getElementById('stat-chunks').textContent = index.total_chunks ?? 0;
+    document.getElementById('stat-patterns').textContent = patterns.total ?? 0;
+
+    // Update sidebar docs
+    const sidebarDocs = document.getElementById('sidebar-docs');
+    if (index.doc_ids && index.doc_ids.length > 0) {
+      sidebarDocs.innerHTML = index.doc_ids.map(id =>
+        `<div class="doc-item"><span class="doc-dot"></span>${id}</div>`
+      ).join('');
+    }
+  } catch(e) {
+    document.getElementById('stat-status').innerHTML = '<span class="badge" style="background:#2d0a0a;color:#ff8080">● Offline</span>';
+  }
+}
+
+// ── FILE UPLOAD ──
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('drag');
+  const file = e.dataTransfer.files[0];
+  if (file) setFile(file);
+}
+
+function handleFileSelect(e) {
+  const file = e.target.files[0];
+  if (file) setFile(file);
+}
+
+function setFile(file) {
+  currentFile = file;
+  document.getElementById('preview-name').textContent = file.name;
+  document.getElementById('preview-size').textContent = (file.size / 1024).toFixed(1) + ' KB';
+  document.getElementById('upload-preview').style.display = 'block';
+  document.getElementById('upload-result').style.display = 'none';
+}
+
+function clearFile() {
+  currentFile = null;
+  document.getElementById('upload-preview').style.display = 'none';
+  document.getElementById('file-input').value = '';
+}
+
+async function uploadFile() {
+  if (!currentFile) return;
+  const btn = document.getElementById('upload-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Processing...';
+
+  const formData = new FormData();
+  formData.append('file', currentFile);
+
+  try {
+    const res = await fetch(`${API}/upload`, { method: 'POST', body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Upload failed');
+
+    document.getElementById('upload-result').style.display = 'block';
+    document.getElementById('upload-meta').innerHTML = `
+      <div class="card" style="padding:14px">
+        <div class="card-label">Doc ID</div>
+        <div style="font-family:var(--mono);font-size:13px;margin-top:4px">${data.doc_id}</div>
+      </div>
+      <div class="card" style="padding:14px">
+        <div class="card-label">Pages / Chunks</div>
+        <div style="font-family:var(--mono);font-size:13px;margin-top:4px">${data.num_pages} pages · ${data.num_chunks} chunks</div>
+      </div>
+      <div class="card" style="padding:14px">
+        <div class="card-label">Method · Type</div>
+        <div style="font-family:var(--mono);font-size:13px;margin-top:4px">${data.extraction_method} · ${data.metadata?.document_type || 'unknown'}</div>
+      </div>
+    `;
+    toast('Document indexed successfully', 'success');
+    loadStats();
+  } catch(e) {
+    toast('Error: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Process & Index Document`;
+  }
+}
+
+// ── DRAFT GENERATION ──
+async function generateDraft() {
+  const query = document.getElementById('draft-query').value.trim();
+  if (!query) { toast('Please enter a drafting task', 'error'); return; }
+
+  const btn = document.getElementById('draft-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Generating...';
+  document.getElementById('draft-output').style.display = 'none';
+  document.getElementById('citations-output').style.display = 'none';
+
+  try {
+    const res = await fetch(`${API}/draft`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query,
+        draft_type: document.getElementById('draft-type').value,
+        use_edit_patterns: document.getElementById('use-patterns').value === 'true'
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Generation failed');
+
+    currentDraftId = data.draft_id;
+    isEditing = false;
+
+    // Show draft
+    document.getElementById('draft-text').textContent = data.draft_text;
+    document.getElementById('draft-edit-area').value = data.draft_text;
+    document.getElementById('draft-edit-area').style.display = 'none';
+    document.getElementById('draft-text').style.display = 'block';
+    document.getElementById('submit-edit-btn').style.display = 'none';
+    document.getElementById('edit-toggle-btn').textContent = '✏️ Edit Draft';
+
+    const typeLabels = {
+      fact_summary: 'Case Fact Summary',
+      internal_memo: 'Internal Memo',
+      notice_summary: 'Notice Summary',
+      checklist: 'Document Checklist'
+    };
+    document.getElementById('draft-type-label').textContent = typeLabels[data.draft_type] || data.draft_type;
+    document.getElementById('draft-chunks-label').textContent = `${data.chunks_used} chunks used`;
+    document.getElementById('draft-id-display').textContent = `Draft ID: ${data.draft_id.slice(0,8)}...`;
+    document.getElementById('draft-output').style.display = 'block';
+
+    // Show citations
+    if (data.citations && data.citations.length > 0) {
+      document.getElementById('citations-list').innerHTML = data.citations.map(c => `
+        <div class="citation-item">
+          <div class="citation-ref">${c.citation}</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:2px">📄 ${c.filename}</div>
+          <div class="citation-text">${c.source_text.slice(0, 200)}...</div>
+        </div>
+      `).join('');
+      document.getElementById('citations-output').style.display = 'block';
+    }
+
+    toast('Draft generated successfully', 'success');
+    if (data.patterns_applied > 0) toast(`${data.patterns_applied} learned pattern(s) applied`, 'info');
+
+  } catch(e) {
+    toast('Error: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Generate Draft`;
+  }
+}
+
+// ── EDIT TOGGLE ──
+function toggleEdit() {
+  isEditing = !isEditing;
+  const draftText = document.getElementById('draft-text');
+  const editArea = document.getElementById('draft-edit-area');
+  const submitBtn = document.getElementById('submit-edit-btn');
+  const toggleBtn = document.getElementById('edit-toggle-btn');
+
+  if (isEditing) {
+    draftText.style.display = 'none';
+    editArea.style.display = 'block';
+    editArea.value = draftText.textContent;
+    submitBtn.style.display = 'inline-flex';
+    toggleBtn.textContent = '👁 View Draft';
+  } else {
+    draftText.style.display = 'block';
+    editArea.style.display = 'none';
+    submitBtn.style.display = 'none';
+    toggleBtn.textContent = '✏️ Edit Draft';
+  }
+}
+
+// ── SUBMIT EDIT ──
+async function submitEdit() {
+  if (!currentDraftId) return;
+  const editedText = document.getElementById('draft-edit-area').value;
+  const btn = document.getElementById('submit-edit-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Learning...';
+
+  try {
+    const res = await fetch(`${API}/edit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ draft_id: currentDraftId, edited_text: editedText })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Edit submission failed');
+
+    document.getElementById('draft-text').textContent = editedText;
+    toggleEdit();
+    toast(`✅ Learned ${data.patterns_extracted} new pattern(s) from your edits`, 'success');
+    loadStats();
+  } catch(e) {
+    toast('Error: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '💾 Submit Edit — Teach the System';
+  }
+}
+
+// ── COPY ──
+function copyDraft() {
+  const text = document.getElementById('draft-text').textContent;
+  navigator.clipboard.writeText(text).then(() => toast('Draft copied to clipboard', 'success'));
+}
+
+// ── DOCUMENTS ──
+async function loadDocuments() {
+  try {
+    const res = await fetch(`${API}/documents`);
+    const data = await res.json();
+    const container = document.getElementById('docs-table-container');
+
+    if (!data.documents || data.documents.length === 0) {
+      container.innerHTML = `<div class="empty"><div class="empty-icon">📁</div><h3>No documents yet</h3><p>Upload a document to get started</p></div>`;
+      return;
+    }
+
+    container.innerHTML = `
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th>Document</th>
+            <th>Type</th>
+            <th>Pages</th>
+            <th>Chunks</th>
+            <th>Method</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${data.documents.map(d => `
+            <tr>
+              <td><div class="file-name">${d.filename}</div></td>
+              <td><span class="badge badge-gold">${d.document_type || 'unknown'}</span></td>
+              <td>${d.num_pages}</td>
+              <td>${d.num_chunks}</td>
+              <td><span style="font-family:var(--mono);font-size:11px;color:var(--muted)">${d.extraction_method}</span></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  } catch(e) {
+    toast('Could not load documents', 'error');
+  }
+}
+
+// ── PATTERNS ──
+async function loadPatterns() {
+  try {
+    const res = await fetch(`${API}/patterns`);
+    const data = await res.json();
+    const container = document.getElementById('patterns-container');
+
+    if (!data.patterns || data.patterns.length === 0) {
+      container.innerHTML = `<div class="empty"><div class="empty-icon">🧠</div><h3>No patterns learned yet</h3><p>Submit an edited draft to teach the system</p></div>`;
+      return;
+    }
+
+    container.innerHTML = data.patterns.map(p => `
+      <div class="pattern-item">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <span class="badge badge-gold">${p.draft_type}</span>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--muted)">${p.created_at?.slice(0,10)}</span>
+        </div>
+        <div class="pattern-desc">${p.pattern_description}</div>
+        ${p.before_snippet || p.after_snippet ? `
+          <div class="pattern-snippets">
+            <div class="snippet-box">
+              <strong>Before</strong>
+              ${p.before_snippet || '—'}
+            </div>
+            <div class="snippet-box after">
+              <strong>After</strong>
+              ${p.after_snippet || '—'}
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `).join('');
+  } catch(e) {
+    toast('Could not load patterns', 'error');
+  }
+}
+
+// ── INIT ──
+loadStats();
+</script>
+</body>
+</html>
